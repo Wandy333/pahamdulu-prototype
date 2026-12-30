@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PahamDulu — understand first, then answer</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--ink:#f1f5f9;--muted:#94a3b8;--accent:#38bdf8;--good:#4ade80;--warn:#fbbf24}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:1.9rem;margin:.2em 0} .tag{color:var(--muted);margin-top:0}
+  .card{background:var(--card);border:1px solid #334155;border-radius:14px;padding:18px;margin:14px 0}
+  button{background:var(--accent);color:#082f49;border:0;border-radius:10px;padding:12px 18px;font-weight:700;cursor:pointer;font-size:1rem}
+  button.secondary{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+  .topics{display:flex;gap:8px;flex-wrap:wrap} .topics button[aria-pressed="true"]{background:var(--good)}
+  label.opt{display:block;background:#0b1220;border:1px solid #334155;border-radius:10px;padding:12px;margin:8px 0;cursor:pointer}
+  label.opt:has(input:checked){border-color:var(--accent)}
+  .map{display:flex;flex-wrap:wrap;gap:6px;align-items:center} .node{background:#0b1220;border:1px solid var(--accent);border-radius:999px;padding:6px 12px;font-size:.9rem}
+  .arrow{color:var(--muted)} .finding{border-left:4px solid var(--warn);padding:8px 12px;margin:10px 0;background:#0b1220;border-radius:0 10px 10px 0}
+  .score{font-size:2.2rem;font-weight:800} textarea{width:100%;min-height:110px;background:#0b1220;color:var(--ink);border:1px solid #334155;border-radius:10px;padding:10px}
+  .small{color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>PahamDulu</h1>
+  <p class="tag">Understand first, then answer. A misconception-first diagnostic for phone learners with little data quota: no login, no server, works offline after first load. Wrong answers are not just marked wrong — each one names the exact misconception behind it and gives a 20-second fix.</p>
+
+  <section class="card">
+    <h2>1. Pick a topic</h2>
+    <div class="topics" id="topics"></div>
+    <h3>Concept map</h3>
+    <div class="map" id="map"></div>
+  </section>
+
+  <form id="quiz" class="card">
+    <h2>2. Answer 6 questions</h2>
+    <div id="questions"></div>
+    <button type="submit">Diagnose my understanding</button>
+    <p class="small" id="progress"></p>
+  </form>
+
+  <section class="card" id="result" hidden>
+    <h2>3. Your diagnosis</h2>
+    <div class="score" id="score"></div>
+    <p id="level"></p>
+    <div id="findings"></div>
+    <h3>Summary to send a teacher / friend</h3>
+    <textarea id="summary" readonly></textarea>
+    <p><button class="secondary" id="copy" type="button">Copy summary</button>
+    <button class="secondary" id="retry" type="button">Retry this topic</button></p>
+  </section>
+  <p class="small">Built for ConstructEd 2026. AI coding assistance was used and is disclosed, as the hackathon permits. No personal data leaves this device; progress is stored only in your browser.</p>
+</main>
+<script>
+// PahamDulu — misconception-first diagnostic learning.
+// Pure logic (no DOM) so it can be unit-tested in Node and run offline in a browser.
+(function (global) {
+  "use strict";
+
+  var TOPICS = [
+    {
+      id: "fractions",
+      title: "Fractions / Pecahan",
+      conceptMap: ["Part of a whole", "Equal parts", "Numerator counts parts", "Denominator names part size", "Compare by part size"],
+      questions: [
+        { q: "Which is larger: 1/4 or 1/3?", options: ["1/4, because 4 is bigger than 3", "1/3, because thirds are bigger pieces than quarters", "They are equal"], answer: 1, misconception: "Bigger denominator = bigger fraction", fix: "Cut one cake into 3 and another into 4. Fewer cuts means each piece is bigger, so 1/3 > 1/4." },
+        { q: "1/2 + 1/3 = ?", options: ["2/5", "5/6", "2/6"], answer: 1, misconception: "Add tops and bottoms separately", fix: "Pieces must be the same size before adding: 1/2 = 3/6 and 1/3 = 2/6, so the sum is 5/6." },
+        { q: "Which fraction equals 0.5?", options: ["1/5", "5/10", "5/100"], answer: 1, misconception: "Decimal digits copy straight into a fraction", fix: "0.5 means 5 tenths, written 5/10, which simplifies to 1/2." },
+        { q: "A rope is 3/4 m. You cut off 1/4 m. How much is left?", options: ["2/4 m (1/2 m)", "2/0 m", "4/4 m"], answer: 0, misconception: "Subtract denominators too", fix: "The piece size (quarters) does not change when you remove pieces: 3 quarters - 1 quarter = 2 quarters." },
+        { q: "Which is closest to 1?", options: ["7/8", "8/9", "They are the same distance from 1"], answer: 1, misconception: "Missing one piece always means the same gap", fix: "7/8 misses 1/8; 8/9 misses 1/9. A ninth is smaller than an eighth, so 8/9 is closer to 1." },
+        { q: "2 x 1/4 = ?", options: ["2/8", "2/4 (1/2)", "1/8"], answer: 1, misconception: "Multiply numerator and denominator by the whole number", fix: "Two quarters is just counting pieces: 1/4 + 1/4 = 2/4. The piece size stays quarters." }
+      ]
+    },
+    {
+      id: "percent",
+      title: "Percentages / Persen",
+      conceptMap: ["Percent = per hundred", "Find the base (100%)", "Discount vs final price", "Percent change needs a reference"],
+      questions: [
+        { q: "A Rp100.000 item is discounted 20%. Final price?", options: ["Rp20.000", "Rp80.000", "Rp120.000"], answer: 1, misconception: "Discount amount = final price", fix: "20% of 100.000 is 20.000 off, so you pay 100.000 - 20.000 = 80.000." },
+        { q: "Price rises from 50 to 75. Percent increase?", options: ["25%", "50%", "75%"], answer: 1, misconception: "Difference divided by the new value", fix: "Change is 25, measured against the starting 50: 25/50 = 50%." },
+        { q: "10% of 10% of 1.000 is?", options: ["100", "10", "200"], answer: 1, misconception: "Percents of percents add up", fix: "10% of 1.000 = 100, then 10% of 100 = 10. Each percent acts on a new, smaller base." },
+        { q: "After a 50% discount then a 50% increase, a 100 item costs?", options: ["100 again", "75", "50"], answer: 1, misconception: "Equal percent down and up cancel out", fix: "100 -> 50 after the discount. Then +50% of 50 = +25, giving 75, not 100." },
+        { q: "25 is what percent of 200?", options: ["25%", "12.5%", "8%"], answer: 1, misconception: "The number itself is the percent", fix: "25/200 = 1/8 = 12.5%. Always divide by the base (200)." },
+        { q: "A class goes from 40 to 44 students. Growth?", options: ["4%", "10%", "44%"], answer: 1, misconception: "Headcount difference = percent", fix: "4 extra on a base of 40 is 4/40 = 10%." }
+      ]
+    },
+    {
+      id: "algebra",
+      title: "Early Algebra / Aljabar Awal",
+      conceptMap: ["Variable = unknown number", "Equals = balance", "Inverse operations", "Check by substituting back"],
+      questions: [
+        { q: "If x + 7 = 15, x = ?", options: ["22", "8", "7"], answer: 1, misconception: "Move a number across = without changing its sign", fix: "Undo +7 with -7 on both sides: x = 15 - 7 = 8. Check: 8 + 7 = 15." },
+        { q: "3x means what when x = 4?", options: ["34", "7", "12"], answer: 2, misconception: "Juxtaposition means addition or joining digits", fix: "3x is 3 times x: 3 x 4 = 12." },
+        { q: "Simplify 2a + 3a", options: ["5a", "6a", "5a squared"], answer: 0, misconception: "Like terms multiply", fix: "2 apples + 3 apples = 5 apples. Coefficients add: 2a + 3a = 5a." },
+        { q: "If 2x = 10, x = ?", options: ["20", "5", "8"], answer: 1, misconception: "Undo multiplication with subtraction", fix: "Undo x2 by dividing both sides by 2: x = 5. Check: 2 x 5 = 10." },
+        { q: "x squared when x = 3 is?", options: ["6", "9", "33"], answer: 1, misconception: "Squaring means doubling", fix: "x squared = x times x = 3 x 3 = 9, not 3 + 3." },
+        { q: "Which is always true?", options: ["a - b = b - a", "a + b = b + a", "a / b = b / a"], answer: 1, misconception: "All operations commute", fix: "Addition (and multiplication) commute; subtraction and division do not. 5 - 3 is not 3 - 5." }
+      ]
+    }
+  ];
+
+  function diagnose(topicId, chosen) {
+    var topic = TOPICS.filter(function (t) { return t.id === topicId; })[0];
+    if (!topic) throw new Error("unknown topic: " + topicId);
+    if (!Array.isArray(chosen) || chosen.length !== topic.questions.length) {
+      throw new Error("expected " + topic.questions.length + " answers");
+    }
+    var correct = 0;
+    var findings = [];
+    topic.questions.forEach(function (item, i) {
+      if (chosen[i] === item.answer) { correct += 1; }
+      else {
+        findings.push({ question: item.q, misconception: item.misconception, fix: item.fix, correctAnswer: item.options[item.answer] });
+      }
+    });
+    var score = Math.round((correct / topic.questions.length) * 100);
+    var level = score >= 85 ? "Solid — ready for harder problems" : score >= 50 ? "Getting there — fix the gaps below" : "Start from the concept map, then retry";
+    return { topic: topic.title, correct: correct, total: topic.questions.length, score: score, level: level, findings: findings, conceptMap: topic.conceptMap };
+  }
+
+  function teacherSummary(result, learnerName) {
+    var lines = ["PahamDulu summary for " + (learnerName || "learner"), "Topic: " + result.topic, "Score: " + result.correct + "/" + result.total + " (" + result.score + "%) — " + result.level];
+    if (!result.findings.length) lines.push("No misconceptions detected in this set.");
+    result.findings.forEach(function (f, i) { lines.push((i + 1) + ". Misconception: " + f.misconception + " | Fix: " + f.fix); });
+    return lines.join("\n");
+  }
+
+  var api = { TOPICS: TOPICS, diagnose: diagnose, teacherSummary: teacherSummary };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  global.PahamDulu = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+(function(){
+  var PD = window.PahamDulu, current = PD.TOPICS[0];
+  var topicsEl=document.getElementById('topics'), mapEl=document.getElementById('map'),
+      qEl=document.getElementById('questions'), form=document.getElementById('quiz');
+  function render(){
+    topicsEl.innerHTML='';
+    PD.TOPICS.forEach(function(t){
+      var b=document.createElement('button'); b.type='button'; b.textContent=t.title;
+      b.setAttribute('aria-pressed', String(t===current));
+      b.onclick=function(){current=t;document.getElementById('result').hidden=true;render();};
+      topicsEl.appendChild(b);
+    });
+    mapEl.innerHTML=current.conceptMap.map(function(n){return '<span class="node">'+n+'</span>';}).join('<span class="arrow">→</span>');
+    qEl.innerHTML=current.questions.map(function(item,i){
+      return '<fieldset style="border:0;padding:0;margin:0 0 14px"><legend><strong>'+(i+1)+'. '+item.q+'</strong></legend>'+
+        item.options.map(function(opt,j){return '<label class="opt"><input type="radio" name="q'+i+'" value="'+j+'" required> '+opt+'</label>';}).join('')+'</fieldset>';
+    }).join('');
+    updateProgress();
+  }
+  function updateProgress(){
+    var done=current.questions.filter(function(_,i){return form.querySelector('input[name=q'+i+']:checked');}).length;
+    document.getElementById('progress').textContent=done+' / '+current.questions.length+' answered';
+  }
+  form.addEventListener('change',updateProgress);
+  form.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    var chosen=current.questions.map(function(_,i){return Number(form.querySelector('input[name=q'+i+']:checked').value);});
+    var r=PD.diagnose(current.id,chosen);
+    document.getElementById('score').textContent=r.correct+'/'+r.total+' · '+r.score+'%';
+    document.getElementById('level').textContent=r.level;
+    document.getElementById('findings').innerHTML=r.findings.length?r.findings.map(function(f){
+      return '<div class="finding"><strong>Misconception:</strong> '+f.misconception+'<br><strong>Fix:</strong> '+f.fix+'<br><span class="small">Correct answer: '+f.correctAnswer+'</span></div>';
+    }).join(''):'<p>No misconceptions detected in this set. Try a harder topic.</p>';
+    document.getElementById('summary').value=PD.teacherSummary(r);
+    try{localStorage.setItem('pahamdulu:'+current.id,JSON.stringify({score:r.score,at:Date.now()}));}catch(e){}
+    var box=document.getElementById('result'); box.hidden=false; box.scrollIntoView({behavior:'smooth'});
+  });
+  document.getElementById('copy').onclick=function(){var t=document.getElementById('summary');t.select();navigator.clipboard&&navigator.clipboard.writeText(t.value);};
+  document.getElementById('retry').onclick=function(){form.reset();document.getElementById('result').hidden=true;updateProgress();window.scrollTo({top:0,behavior:'smooth'});};
+  render();
+})();
+</script>
+</body>
+</html>
